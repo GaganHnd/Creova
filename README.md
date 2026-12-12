@@ -207,7 +207,7 @@ Beyond the planned Version 2 features, future improvements could include:
 
 ## Live Application
 
-**Live Demo:** <YOUR_DEPLOYED_APPLICATION_URL>
+**Live Demo:** creovaai.vercel.app
 
 **Source Code:** https://github.com/GaganHnd/Creova.git
 
