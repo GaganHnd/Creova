@@ -1,0 +1,207 @@
+import { NextRequest, NextResponse } from "next/server";
+import { agent, fal } from "../../../../client";
+
+export const runtime = "nodejs";
+
+const allowedModels = [
+  "fal-ai/nano-banana-2",
+  "fal-ai/nano-banana-2/edit",
+  "fal-ai/nano-banana",
+  "fal-ai/flux/dev",
+  "fal-ai/flux/schnell",
+  "openai/gpt-image-2",
+];
+
+const allowedRatios = ["1:1", "4:5", "16:9"];
+
+const imageSizes = {
+  "1:1": { width: 1024, height: 1024 },
+  "4:5": { width: 1024, height: 1280 },
+  "16:9": { width: 1280, height: 720 },
+};
+
+export async function POST(request: NextRequest) {
+  try {
+    const body = await request.json();
+
+    const prompt = body?.prompt;
+    const model = body?.model ?? "fal-ai/nano-banana-2";
+    const aspectRatio = body?.aspectRatio ?? "1:1";
+    const images = body?.images ?? [];
+
+    if (typeof prompt !== "string" || !prompt.trim()) {
+      return NextResponse.json(
+        { error: "Please enter a prompt." },
+        { status: 400 }
+      );
+    }
+
+    if (prompt.length > 4000) {
+      return NextResponse.json(
+        { error: "Your prompt is too long. Keep it under 4000 characters." },
+        { status: 400 }
+      );
+    }
+
+    if (!Array.isArray(images) || images.length > 1) {
+      return NextResponse.json(
+        { error: "Please upload only one image at a time." },
+        { status: 400 }
+      );
+    }
+
+    if (
+      images.length > 0 &&
+      (typeof images[0] !== "string" ||
+        !/^data:image\/(png|jpeg|jpg|webp);base64,/.test(images[0]))
+    ) {
+      return NextResponse.json(
+        { error: "Please upload a valid PNG, JPEG, or WebP image." },
+        { status: 400 }
+      );
+    }
+
+    if (images.length > 0 && images[0].length > 10_000_000) {
+      return NextResponse.json(
+        { error: "The uploaded image is too large. Please use a smaller image." },
+        { status: 400 }
+      );
+    }
+
+    if (!allowedModels.includes(model)) {
+      return NextResponse.json(
+        { error: "Selected image model is not supported." },
+        { status: 400 }
+      );
+    }
+
+    if (!allowedRatios.includes(aspectRatio)) {
+      return NextResponse.json(
+        { error: "Selected aspect ratio is not supported." },
+        { status: 400 }
+      );
+    }
+
+    const isNanoBanana =
+      model === "fal-ai/nano-banana-2" ||
+      model === "fal-ai/nano-banana" ||
+      model === "fal-ai/nano-banana-2/edit";
+
+    type GenerationField = {
+      value:
+        | string
+        | number
+        | boolean
+        | string[]
+        | { width: number; height: number };
+      sourceEndpointId: string;
+      label: string;
+    };
+
+    const generationField: Record<string, GenerationField> = isNanoBanana
+      ? {
+          aspect_ratio: {
+            value: aspectRatio,
+            sourceEndpointId: model,
+            label: "Aspect Ratio",
+          },
+        }
+      : {
+          image_size: {
+            value: imageSizes[aspectRatio as keyof typeof imageSizes],
+            sourceEndpointId: model,
+            label: "Image Size",
+          },
+        };
+    
+    const isEditing = model === "fal-ai/nano-banana-2/edit";
+
+    if (isEditing && images.length !== 1) {
+      return NextResponse.json(
+        { error: "Please upload one image to use the AI Image Editor." },
+        { status: 400 }
+      );
+    }
+
+    
+    if (isEditing) {
+      const editResponse = await fal.subscribe(
+        "fal-ai/nano-banana-2/edit",
+        {
+          input: {
+            prompt: prompt.trim(),
+            image_urls: [images[0]],
+            aspect_ratio: aspectRatio,
+            resolution: "1K",
+            num_images: 1,
+          },
+        }
+      );
+
+      const editedImages = editResponse.data.images;
+
+      return NextResponse.json({
+        status: "completed",
+        outputText: editResponse.data.description,
+        artifacts: [
+          {
+            media_type: editedImages[0]?.content_type ?? "image/png",
+            files: editedImages.map((image) => ({
+              url: image.url,
+              mime_type: image.content_type ?? "image/png",
+            })),
+          },
+        ],
+        pendingInputs: null,
+        error: null,
+      });
+    }
+    
+    const response = await agent.run({
+      input: isEditing
+        ? [
+            {
+              role: "user",
+              content: [
+                {
+                  type: "input_text",
+                  text: prompt.trim(),
+                },
+                {
+                  type: "input_image",
+                  image_url: images[0],
+                },
+              ],
+            },
+          ]
+        : prompt.trim(),
+      fal: {
+        generation_settings_overrides: {
+          groups: isEditing
+            ? {}
+            : {
+                "text-to-image": {
+                  model,
+                  fields: generationField,
+                },
+              },
+        },
+      },
+    });
+
+    return NextResponse.json({
+      status: response.status,
+      outputText: response.output_text ?? "",
+      artifacts: response.artifacts ?? [],
+      pendingInputs: response.pending_inputs ?? null,
+      error: response.error ?? null,
+    });
+  } catch (error) {
+    console.error("Creova chat API error:", error);
+
+    return NextResponse.json(
+      { error: "Something went wrong while processing your request." },
+      { status: 500 }
+    );
+  }
+}
