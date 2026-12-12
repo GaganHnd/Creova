@@ -209,7 +209,7 @@ Beyond the planned Version 2 features, future improvements could include:
 
 **Live Demo:** <YOUR_DEPLOYED_APPLICATION_URL>
 
-**Source Code:** <YOUR_GITHUB_REPOSITORY_URL>
+**Source Code:** https://github.com/GaganHnd/Creova.git
 
 ---
 
