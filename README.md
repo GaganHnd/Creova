@@ -1,36 +1,215 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Creova — AI Creative Agent
+
+Creova is an AI-powered creative workspace that lets users generate and edit images through a simple conversational interface. Users can describe what they want to create, choose generation settings, upload images for editing, and view their results directly in the conversation.
+
+Built with **Next.js** and the **fal Agent SDK**, Creova brings AI-powered image creation and editing into one streamlined experience.
+
+---
+
+## Version 1 — Shipped
+
+The following features are implemented and available in the current version:
+
+- **AI Image Generation:** Generate images from natural-language prompts using the fal Agent SDK.
+- **AI Image Editor:** Upload an existing image and describe the changes you want to make.
+- **Model Selection:** Choose from the image-generation models supported by the application.
+- **Automatic Model Selection for Editing:** Selecting AI Image Editor automatically switches to the configured image-editing model.
+- **Image Uploads:** Attach images to conversations for editing.
+- **Aspect Ratio Selection:** Choose an aspect ratio for image generation.
+- **Conversation History:** Create and switch between conversations.
+- **Persistent Conversations:** Conversation history and generated results remain available after refreshing the application.
+- **Image Preview:** Open generated images in a larger preview.
+- **Image Download:** Download generated images directly.
+- **Responsive Interface:** A clean interface designed to make the creative workflow straightforward.
+
+## Version 2 — Planned
+
+The following features are outside the current scope and are planned for future iterations, in priority order:
+
+1. **AI Video Generation and Editing** — Extend the creative workflow beyond static images.
+2. **User Authentication and Cloud Storage** — Allow users to access their conversations and generated content across devices.
+3. **Saved Skills and Prompt Templates** — Make frequently used creative workflows reusable.
+4. **Advanced Agent Workflows** — Enable the agent to ask clarifying questions and handle more complex multi-step creative requests.
+5. **Audio and 3D Generation** — Expand the range of media users can create.
+
+---
+
+## Features
+
+### 1. Text-to-Image Generation
+
+Describe an image using a natural-language prompt and let the AI agent generate it. Users can select an available model and configure the desired aspect ratio.
+
+### 2. AI Image Editor
+
+Upload an image and provide instructions describing the desired changes. Creova uses the configured image-editing model to process the uploaded image.
+
+### 3. Model and Aspect Ratio Controls
+
+Choose from the models made available in the application and select an aspect ratio before generating an image.
+
+### 4. Conversation-Based Workflow
+
+Keep creative requests and their generated results organized in conversations. Users can start new conversations and return to previous ones.
+
+### 5. Image Management
+
+Preview generated images, download results, and retain uploaded and generated images across page refreshes.
+
+---
+
+## Tech Stack
+
+| Technology | Purpose |
+|---|---|
+| Next.js 16 | React framework and application routing |
+| React 19 | User interface |
+| TypeScript | Type-safe development |
+| Tailwind CSS | Styling and responsive layouts |
+| fal Agent SDK | AI agent integration |
+| fal.ai Models | Image generation and editing |
+| Browser Local Storage | Conversation data persistence |
+| IndexedDB | Persistent storage for image data |
+
+---
 
 ## Getting Started
 
-First, run the development server:
+Follow these instructions to run Creova locally.
+
+### Prerequisites
+
+Make sure you have the following installed:
+
+- Node.js 22.22 or later
+- npm
+- A fal.ai account and API key
+
+### 1. Clone the Repository
+
+```bash
+git clone <YOUR_GITHUB_REPOSITORY_URL>
+```
+
+Navigate into the project directory:
+
+```bash
+cd creova
+```
+
+### 2. Install Dependencies
+
+```bash
+npm install
+```
+
+### 3. Configure Environment Variables
+
+Create a `.env.local` file in the root directory:
+
+```env
+FAL_KEY=your_fal_api_key
+```
+
+Replace `your_fal_api_key` with your API key from fal.ai.
+
+**Important:** Keep your API key private. The key is used by the server-side application and must never be exposed in client-side code or committed to the repository.
+
+### 4. Run the Development Server
 
 ```bash
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open [http://localhost:3000](http://localhost:3000) in your browser.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+The application should now be running locally.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+### 5. Create a Production Build
 
-## Learn More
+To verify the production build:
 
-To learn more about Next.js, take a look at the following resources:
+```bash
+npm run build
+```
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+To start the production server after building:
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+```bash
+npm start
+```
 
-## Deploy on Vercel
+---
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## Environment Variables
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+| Variable | Description | Required |
+|---|---|---|
+| `FAL_KEY` | API key used to authenticate with fal.ai services | Yes |
+
+Do not upload `.env.local` or expose your API key in the repository.
+
+---
+
+## Project Structure
+
+The application follows the Next.js App Router structure.
+
+```text
+creova/
+├── public/                 # Static assets
+├── src/
+│   └── app/
+│       ├── api/
+│       │   └── chat/       # AI agent API route
+│       ├── favicon.ico
+│       ├── layout.tsx      # Root application layout
+│       ├── page.tsx        # Main application interface
+│       └── globals.css     # Global styles
+├── .env.local              # Local environment variables
+├── .gitignore
+├── package.json
+├── package-lock.json
+├── tsconfig.json
+└── README.md
+```
+
+---
+
+## Architecture and Implementation Notes
+
+- The frontend is built with Next.js, React, and TypeScript.
+- AI requests are handled through the application's server-side API route.
+- The fal Agent SDK connects the application to the configured AI image-generation and editing models.
+- Conversation information is persisted using browser local storage.
+- Uploaded and generated image data is stored using IndexedDB to support persistence across page refreshes.
+- The fal API key is configured through an environment variable and is kept on the server side.
+
+---
+
+## Future Improvements
+
+Beyond the planned Version 2 features, future improvements could include:
+
+- More advanced image-editing controls.
+- Better organization and management of generated assets.
+- Cloud-based synchronization and backup.
+- Improved error handling and generation status feedback.
+- More flexible multi-step creative workflows.
+
+---
+
+## Live Application
+
+**Live Demo:** <YOUR_DEPLOYED_APPLICATION_URL>
+
+**Source Code:** <YOUR_GITHUB_REPOSITORY_URL>
+
+---
+
+## Author
+
+**Gagan Handral**
+
+Built as part of the **Product Engineering Intern Assignment — GoStudio.ai**.
+
