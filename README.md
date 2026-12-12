@@ -60,7 +60,9 @@ Preview generated images, download results, and retain uploaded and generated im
 
 ## Demo Video 
 
-<video controls src="Creova demo.mov" title="Title"></video>
+https://github.com/user-attachments/assets/32a47736-10a2-4d5c-8259-1eccad8175fd
+
+---
 
 ## Tech Stack
 
