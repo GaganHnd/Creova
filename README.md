@@ -58,6 +58,10 @@ Preview generated images, download results, and retain uploaded and generated im
 
 ---
 
+## Demo Video 
+
+<video controls src="Creova demo.mov" title="Title"></video>
+
 ## Tech Stack
 
 | Technology | Purpose |
