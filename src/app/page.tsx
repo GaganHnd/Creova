@@ -24,6 +24,7 @@ import {
   AlertCircle,
   Loader2,
   Pencil,
+  LogOut,
 } from "lucide-react";
 
 type Attachment = {
@@ -98,6 +99,7 @@ export default function Home() {
   const [previewImage, setPreviewImage] = useState<string | null>(null);
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [loaded, setLoaded] = useState(false);
+  const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const [isSending, setIsSending] = useState(false);
 
@@ -635,6 +637,29 @@ async function downloadImage(url: string, filename: string) {
     }
   }
 
+
+async function handleLogout() {
+  if (isLoggingOut) return;
+
+  setIsLoggingOut(true);
+
+  try {
+    const response = await fetch("/api/auth/logout", {
+      method: "POST",
+    });
+
+    if (!response.ok) {
+      throw new Error("Logout failed");
+    }
+
+    window.location.replace("/login");
+  } catch {
+    setToastMessage("Unable to sign out. Please try again.");
+    setIsLoggingOut(false);
+  }
+}
+
+
   const groupedConversations = {
     today: conversations.filter(
       (conversation) =>
@@ -772,6 +797,21 @@ async function downloadImage(url: string, filename: string) {
               <p className="mt-1">Agent: Connected</p>
             </div>
           )}
+          <button
+            onClick={handleLogout}
+            disabled={isLoggingOut}
+            className="mt-2 flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-zinc-400 transition hover:bg-red-500/10 hover:text-red-400 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {isLoggingOut ? (
+              <Loader2 size={16} className="animate-spin" />
+            ) : (
+              <LogOut size={16} />
+            )}
+
+            <span>
+              {isLoggingOut ? "Signing out..." : "Sign out"}
+            </span>
+          </button>
         </div>
       </aside>
 
@@ -801,14 +841,27 @@ async function downloadImage(url: string, filename: string) {
               </p>
             </div>
           </div>
-
-          <div className="flex items-center gap-2">
+          <div className="flex shrink-0 items-center gap-2">
             <div className="flex items-center gap-2 rounded-full border border-amber-500/20 bg-amber-500/[0.06] px-3 py-1.5">
               <span className="h-1.5 w-1.5 rounded-full bg-amber-400" />
-              <span className="text-[10px] font-medium text-amber-300">
+              <span className="whitespace-nowrap text-[10px] font-medium text-amber-300">
                 Agent connected
               </span>
             </div>
+
+            <button
+              onClick={handleLogout}
+              disabled={isLoggingOut}
+              aria-label="Sign out"
+              title="Sign out"
+              className="flex h-9 w-9 items-center justify-center rounded-lg border border-white/[0.08] text-zinc-400 transition hover:bg-red-500/10 hover:text-red-400 disabled:opacity-50 md:hidden"
+            >
+              {isLoggingOut ? (
+                <Loader2 size={17} className="animate-spin" />
+              ) : (
+                <LogOut size={17} />
+              )}
+            </button>
           </div>
         </header>
 

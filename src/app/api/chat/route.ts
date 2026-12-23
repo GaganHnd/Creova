@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { agent, fal } from "../../../../client";
+import { verifySession, SESSION_COOKIE } from "../../../lib/auth";
 
 export const runtime = "nodejs";
 
@@ -21,13 +22,16 @@ const imageSizes = {
 };
 
 export async function POST(request: NextRequest) {
-  try {
-    console.log("FAL environment check:", {
-      keyExists: Boolean(process.env.FAL_KEY),
-      keyLength: process.env.FAL_KEY?.length ?? 0,
-      hasColon: process.env.FAL_KEY?.includes(":") ?? false,
-    });
+  const token = request.cookies.get(SESSION_COOKIE)?.value;
 
+  if (!verifySession(token)) {
+    return NextResponse.json(
+      { error: "Unauthorized. Please sign in." },
+      { status: 401 }
+    );
+  }
+
+  try {
     const body = await request.json();
 
     const prompt = body?.prompt;
