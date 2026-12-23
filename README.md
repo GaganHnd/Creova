@@ -29,6 +29,10 @@ The following features are implemented in the current version:
 - **Image Download:** Download generated images directly.
 - **Image Metadata:** View the selected AI model and creation mode associated with generated results.
 - **Input Validation:** Prevent empty prompts, invalid editing requests, and duplicate submissions during processing.
+- **Reviewer Authentication:** Shared reviewer credentials validated on the server.
+- **Protected Workspace and AI API:** Signed sessions required for access.
+- **Login Rate Limiting:** Vercel Firewall limits login requests per IP.
+- **Logout:** Desktop and mobile controls clear the session cookie.
 - **Responsive Interface:** A modern, dark-themed interface designed for an intuitive creative workflow.
 
 ---
@@ -38,7 +42,7 @@ The following features are implemented in the current version:
 The following features are outside the current scope and are planned for future iterations, in priority order:
 
 1. **AI Video Generation and Editing** — Extend the creative workflow beyond static images.
-2. **User Authentication and Cloud Storage** — Enable users to access conversations and generated content across devices.
+2. **Multi-User Account Management and Cloud Storage** — Enable users to access conversations and generated content across devices.
 3. **Saved Skills and Prompt Templates** — Make frequently used creative workflows reusable.
 4. **Advanced Agent Workflows** — Enable clarifying questions and more complex multi-step creative requests.
 5. **Audio and 3D Generation** — Expand the range of media users can create.
@@ -179,9 +183,15 @@ Validation and error handling include:
 
 ---
 
+### 10. Reviewer Authentication
+
+The workspace requires a shared reviewer account. Credentials are validated server-side, and successful login creates a signed, HTTP-only session cookie valid for seven days. Next.js Proxy protects workspace routes and APIs; the AI endpoint also verifies the session independently. Logout clears the session cookie. The deployed login endpoint is rate-limited by Vercel Firewall to five POST requests per IP per fixed 60-second window. Excess requests receive HTTP 429 and a user-facing message.
+
+---
+
 ## Demo Video
 
-https://github.com/user-attachments/assets/1addcb72-a3c8-4c7b-b25d-1fc8478a9528
+https://github.com/user-attachments/assets/e60874d4-3fc9-459d-a101-fb5d356cafcb
 
 ---
 
@@ -190,6 +200,9 @@ https://github.com/user-attachments/assets/1addcb72-a3c8-4c7b-b25d-1fc8478a9528
 | Technology | Purpose |
 |---|---|
 | Next.js 16 | Application framework and server-side API routes |
+| Next.js Proxy | Authentication and route protection |
+| Node.js Crypto | HMAC-SHA256 signed session tokens and timing-safe comparison |
+| Vercel Firewall | Login request rate limiting |
 | React 19 | Interactive user interface |
 | TypeScript | Type-safe application development |
 | Tailwind CSS | Styling and responsive layouts |
@@ -212,6 +225,10 @@ Creova follows a client-server architecture using the Next.js App Router.
                     User
                       |
                       v
+             Login / Session Check
+          Next.js Proxy + Signed Cookie
+                      |
+                      v
              Creova Interface
           Next.js / React / TypeScript
                       |
@@ -225,7 +242,7 @@ Creova follows a client-server architecture using the Next.js App Router.
                          POST /api/chat
                                   |
                                   v
-                       Server-side Validation
+                       Session + Request Validation
                                   |
                      +------------+------------+
                      |                         |
@@ -244,11 +261,12 @@ Creova follows a client-server architecture using the Next.js App Router.
 
 ### Request Lifecycle
 
+0. The reviewer signs in and receives a signed session cookie.
 1. The user enters a creative prompt.
 2. The application captures the selected creation mode, model, and aspect ratio.
 3. Attached images are optimized when necessary.
 4. The frontend submits the request to the server-side API route.
-5. The backend validates the request parameters.
+5. The backend verifies the session and validates the request parameters.
 6. The request is processed through the appropriate fal integration.
 7. Generated image artifacts are returned to the frontend.
 8. Results are displayed within the conversation.
@@ -278,7 +296,7 @@ git clone https://github.com/GaganHnd/Creova.git
 Navigate into the project directory:
 
 ```bash
-cd creova
+cd Creova
 ```
 
 ### 2. Install Dependencies
@@ -293,9 +311,19 @@ Create a `.env.local` file in the root directory:
 
 ```env
 FAL_KEY=your_fal_api_key
+AUTH_USERNAME=creova-reviewer
+AUTH_PASSWORD=replace_with_a_strong_password
+AUTH_SECRET=replace_with_a_random_signing_secret
 ```
 
-Replace `your_fal_api_key` with a valid API key from fal.ai.
+Replace the placeholders with your own values. Generate a strong password and signing secret separately using:
+
+```bash
+openssl rand -hex 12
+openssl rand -hex 32
+```
+
+Use the first output for `AUTH_PASSWORD` and the second for `AUTH_SECRET` (at least 32 characters).
 
 **Important:** Keep your API key private. The key is used by the server-side application and must never be exposed in client-side code or committed to the repository.
 
@@ -307,7 +335,7 @@ npm run dev
 
 Open [http://localhost:3000](http://localhost:3000) in your browser.
 
-The application should now be running locally.
+The application should now be running locally. Sign in using the credentials configured in `.env.local`.
 
 ### 5. Create a Production Build
 
@@ -330,6 +358,9 @@ npm start
 | Variable | Description | Required |
 |---|---|---|
 | `FAL_KEY` | Server-side API key used to authenticate with fal.ai services | Yes |
+| `AUTH_USERNAME` | Shared reviewer username | Yes |
+| `AUTH_PASSWORD` | Shared reviewer password | Yes |
+| `AUTH_SECRET` | Session signing secret, at least 32 characters | Yes |
 
 The `.env.local` file is excluded from version control.
 
@@ -345,14 +376,19 @@ The application follows the Next.js App Router structure.
 creova/
 ├── public/
 ├── src/
-│   └── app/
-│       ├── api/
-│       │   └── chat/
-│       │       └── route.ts    # Server-side AI request handling
-│       ├── favicon.ico        # Application favicon
-│       ├── layout.tsx         # Root layout and metadata
-│       ├── page.tsx           # Main creative interface
-│       └── globals.css        # Global styles
+│   ├── app/
+│   │   ├── api/
+│   │   │   ├── auth/
+│   │   │   │   ├── login/route.ts  # Credential validation and session creation
+│   │   │   │   └── logout/route.ts # Session cookie removal
+│   │   │   └── chat/route.ts       # Protected AI request handling
+│   │   ├── login/page.tsx         # Reviewer login interface
+│   │   ├── favicon.ico
+│   │   ├── layout.tsx
+│   │   ├── page.tsx               # Main creative interface
+│   │   └── globals.css
+│   ├── lib/auth.ts                # Session signing and verification
+│   └── proxy.ts                   # Route protection
 ├── .env.local                 # Local environment variables
 ├── .gitignore
 ├── package.json
@@ -403,7 +439,12 @@ Generated images are referenced through their returned URLs. Long-term availabil
 
 ### Security
 
-- The fal API key is maintained on the server side.
+- The fal API key and reviewer credentials are maintained on the server side.
+- Session tokens are signed using HMAC-SHA256 and checked for expiration.
+- Cookies are HTTP-only, SameSite=Strict, and Secure in production.
+- Next.js Proxy protects routes, and the AI API independently verifies sessions.
+- Vercel Firewall rate-limits login POST requests in production.
+- Reviewer credentials are distributed privately, not published in the repository.
 - Environment files are excluded from version control.
 - Supported models and aspect ratios are validated by the backend.
 - Image formats and payload sizes are checked before processing.
@@ -434,6 +475,27 @@ The application has been tested locally across its core generation and editing w
 | Image download | Passed |
 | Conversation persistence | Passed |
 
+### Production Authentication Checks
+
+| Manual test | Status |
+|---|---|
+| Unauthenticated workspace redirect | Passed |
+| Incorrect and correct credentials | Passed |
+| Session persistence after refresh | Passed |
+| Logout and subsequent workspace protection | Passed |
+| Login rate limiting | Passed |
+| Live image generation and editing | Passed |
+
+An additional direct API check can be performed without a session:
+
+```bash
+curl -i -X POST https://creovaai.vercel.app/api/chat \
+  -H "Content-Type: application/json" \
+  -d '{"prompt":"Generate a sports car"}'
+```
+
+Expected status: HTTP 401 Unauthorized.
+
 Production builds can be validated using:
 
 ```bash
@@ -451,9 +513,11 @@ Creova is designed to be deployed on Vercel.
 1. Push the source code to a GitHub repository.
 2. Import the repository into Vercel.
 3. Select Next.js as the application framework.
-4. Configure `FAL_KEY` under the project's environment variables.
+4. Configure all four required environment variables in Vercel for Production.
 5. Deploy the application.
-6. Verify image generation and editing using the deployed URL.
+6. Configure Vercel Firewall: path equals `/api/auth/login`, method equals POST, fixed window of 60 seconds, five requests per IP, action HTTP 429. Publish the rule.
+7. Verify login, logout, protected routes, rate limiting, and AI functionality using the deployed URL.
+8. Share reviewer credentials privately with the evaluation team.
 
 A valid fal API key and sufficient API credits are required for AI-powered functionality.
 
@@ -462,6 +526,11 @@ A valid fal API key and sufficient API credits are required for AI-powered funct
 ## Known Limitations
 
 - Version 1 focuses exclusively on image generation and editing.
+- Authentication uses a shared reviewer account rather than individual user accounts.
+- Sessions are stateless; logout clears the browser cookie but does not revoke a previously copied token before expiry.
+- Login rate limiting is configured on Vercel, not enforced by the local development server.
+- Browser-stored conversations are not isolated by individual user accounts.
+- Authenticated AI usage is not subject to a per-user quota.
 - Video generation and editing are reserved for Version 2.
 - Conversations are stored locally within the user's browser.
 - Cross-device synchronization is not currently available.
