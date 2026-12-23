@@ -22,6 +22,12 @@ const imageSizes = {
 
 export async function POST(request: NextRequest) {
   try {
+    console.log("FAL environment check:", {
+      keyExists: Boolean(process.env.FAL_KEY),
+      keyLength: process.env.FAL_KEY?.length ?? 0,
+      hasColon: process.env.FAL_KEY?.includes(":") ?? false,
+    });
+
     const body = await request.json();
 
     const prompt = body?.prompt;
