@@ -22,6 +22,8 @@ import {
   Trash2,
   ChevronDown,
   AlertCircle,
+  Loader2,
+  Pencil,
 } from "lucide-react";
 
 type Attachment = {
@@ -37,6 +39,8 @@ type Message = {
   role: "user" | "assistant";
   content: string;
   attachments?: Attachment[];
+  model?: string;
+  mode?: string;
 };
 
 type Conversation = {
@@ -47,6 +51,15 @@ type Conversation = {
 };
 
 const STORAGE_KEY = "creova-conversations";
+
+const modelNames: Record<string, string> = {
+      "google/nano-banana-2.1": "Nano Banana 2.1",
+      "google/nano-banana-2.1/edit": "Nano Banana 2.1 Edit",
+      "fal-ai/flux/dev": "Flux Dev",
+      "fal-ai/flux/schnell": "Flux Schnell",
+      "openai/gpt-image-2": "GPT Image 2",
+      "openai/gpt-image-2/edit": "GPT Image 2 Edit",
+    };
 
 const suggestions = [
   {
@@ -72,7 +85,8 @@ const suggestions = [
 ];
 
 export default function Home() {
-  const [selectedModel, setSelectedModel] = useState("fal-ai/nano-banana-2");
+  const [selectedModel, setSelectedModel] = useState("google/nano-banana-2.1");
+  const [selectedEditModel, setSelectedEditModel] = useState("google/nano-banana-2.1/edit");
   const [aspectRatio, setAspectRatio] = useState("1:1");
   const [creationMode, setCreationMode] = useState("text-to-image");
   const [copiedMessageId, setCopiedMessageId] = useState<string | null>(null);
@@ -254,6 +268,68 @@ export default function Home() {
     });
   }
 
+  async function optimizeImageForAPI(file: File): Promise<string> {
+    const originalBase64 = await fileToBase64(file);
+    const maxBase64Length = 3_500_000;
+
+    // Keep smaller images unchanged.
+    if (originalBase64.length <= maxBase64Length) {
+      return originalBase64;
+    }
+
+    const image = new Image();
+
+    await new Promise<void>((resolve, reject) => {
+      image.onload = () => resolve();
+      image.onerror = () =>
+        reject(new Error("Could not process the image."));
+
+      image.src = originalBase64;
+    });
+
+    const canvas = document.createElement("canvas");
+    const context = canvas.getContext("2d");
+
+    if (!context) {
+      throw new Error("Image optimization is unavailable.");
+    }
+
+    const maxDimension = 2048;
+
+    let scale = Math.min(
+      1,
+      maxDimension / Math.max(image.width, image.height)
+    );
+
+    for (let attempt = 0; attempt < 8; attempt++) {
+      canvas.width = Math.max(1, Math.round(image.width * scale));
+      canvas.height = Math.max(1, Math.round(image.height * scale));
+
+      context.drawImage(
+        image,
+        0,
+        0,
+        canvas.width,
+        canvas.height
+      );
+
+      const optimizedBase64 = canvas.toDataURL(
+        "image/webp",
+        0.85
+      );
+
+      if (optimizedBase64.length <= maxBase64Length) {
+        return optimizedBase64;
+      }
+
+      scale *= 0.8;
+    }
+
+    throw new Error(
+      "Could not optimize the image. Please use a smaller image."
+    );
+  }
+
   const DB_NAME = "creova-image-storage";
   const STORE_NAME = "images";
 
@@ -318,6 +394,25 @@ export default function Home() {
     });
   }
 
+  function editGeneratedImage(attachment: Attachment) {
+  if (isSending) return;
+
+  setCreationMode("image-to-image");
+
+  setAttachments([
+    {
+      ...attachment,
+      url: attachment.persistentUrl || attachment.url,
+    },
+  ]);
+
+  setPrompt("");
+
+  requestAnimationFrame(() => {
+    textareaRef.current?.focus();
+  });
+}
+
   function removeAttachment(index: number) {
     setAttachments((previous) => {
       URL.revokeObjectURL(previous[index].url);
@@ -329,12 +424,14 @@ export default function Home() {
 async function sendMessage() {
   const trimmed = prompt.trim();
 
-  if (isSending) return;
+  if (isSending || !trimmed) return;
 
-  if (!trimmed) {
-    if (attachments.length > 0) {
-      alert("Image uploads will be supported in the next integration step. For now, please enter a text prompt without attachments.");
-    }
+  if (
+    creationMode === "image-to-image" &&
+    !attachments.some((attachment) =>
+      attachment.type.startsWith("image/")
+    )
+  ) {
     return;
   }
 
@@ -352,6 +449,11 @@ async function sendMessage() {
     id: crypto.randomUUID(),
     role: "assistant",
     content: "Working on your creation...",
+    model:
+      creationMode === "image-to-image"
+        ? selectedEditModel
+        : selectedModel,
+    mode: creationMode,
   };
 
   if (activeConversation) {
@@ -396,7 +498,7 @@ async function sendMessage() {
         prompt: trimmed,
         model:
           creationMode === "image-to-image"
-            ? "fal-ai/nano-banana-2/edit"
+            ? selectedEditModel
             : selectedModel,
         aspectRatio: aspectRatio,
         images: await Promise.all(
@@ -409,7 +511,7 @@ async function sendMessage() {
                 type: attachment.type,
               });
 
-              return await fileToBase64(file);
+              return await optimizeImageForAPI(file);
             })
         ),
       }),
@@ -446,18 +548,9 @@ async function sendMessage() {
         }))
     );
 
-    const modelNames: Record<string, string> = {
-      "fal-ai/nano-banana-2/edit": "Nano Banana 2 Edit",
-      "fal-ai/nano-banana-2": "Nano Banana 2",
-      "fal-ai/nano-banana": "Nano Banana",
-      "fal-ai/flux/dev": "Flux Dev",
-      "fal-ai/flux/schnell": "Flux Schnell",
-      "openai/gpt-image-2": "GPT Image 2",
-    };
-
     const activeModel =
       creationMode === "image-to-image"
-        ? "fal-ai/nano-banana-2/edit"
+        ? selectedEditModel
         : selectedModel;
 
     const assistantContent = generatedImages.length > 0
@@ -805,9 +898,55 @@ async function downloadImage(url: string, filename: string) {
                         : "pt-1"
                     }`}
                   >
-                    <p className="whitespace-pre-wrap text-sm leading-7 text-zinc-200">
-                      {message.content}
-                    </p>
+                    {message.role === "assistant" &&
+                    message.content === "Working on your creation..." ? (
+                      <div className="w-full min-w-[240px] rounded-2xl border border-white/[0.08] bg-[#191919] px-6 py-8 sm:min-w-[300px]">
+                        <div className="flex flex-col items-center gap-4 text-center">
+                          <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-violet-500/20 bg-violet-500/10">
+                            <Loader2
+                              size={28}
+                              className="animate-spin text-violet-400"
+                            />
+                          </div>
+
+                          <div>
+                            <p className="text-sm font-medium text-zinc-200">
+                              Bringing your vision to life
+                            </p>
+
+                            <p className="mt-2 text-xs text-violet-400">
+                              {message.model
+                                ? modelNames[message.model] ?? message.model
+                                : "AI Creative Agent"}
+                            </p>
+
+                            <p className="mt-2 text-xs text-zinc-400">
+                              {message.mode === "image-to-image"
+                                ? "Editing your image..."
+                                : "Generating your image..."}
+                            </p>
+
+                            <p className="mt-2 text-[11px] text-zinc-500">
+                              This may take a few moments...
+                            </p>
+                          </div>
+
+                          <div className="flex items-center gap-1.5">
+                            {[0, 1, 2].map((dot) => (
+                              <span
+                                key={dot}
+                                className="h-1.5 w-1.5 animate-bounce rounded-full bg-violet-400"
+                                style={{ animationDelay: `${dot * 150}ms` }}
+                              />
+                            ))}
+                          </div>
+                        </div>
+                      </div>
+                    ) : (
+                      <p className="whitespace-pre-wrap text-sm leading-7 text-zinc-200">
+                        {message.content}
+                      </p>
+                    )}
 
                     {message.role === "user" && (
                       <button
@@ -858,18 +997,33 @@ async function downloadImage(url: string, filename: string) {
                                 className="max-h-64 max-w-full rounded-xl object-contain transition hover:opacity-90"
                               />
                             </button>
-                            <button
-                              onClick={() =>
-                                downloadImage(
-                                  attachment.persistentUrl || attachment.url,
-                                  attachment.name
-                                )
-                              }
-                              className="inline-flex items-center gap-2 rounded-lg border border-white/10 px-3 py-2 text-sm text-white/80 transition hover:bg-white/10"
-                            >
-                              <Download size={16} />
-                              Download image
-                            </button>
+                            <div className="flex flex-wrap items-center gap-2">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  downloadImage(
+                                    attachment.persistentUrl || attachment.url,
+                                    attachment.name
+                                  )
+                                }
+                                className="inline-flex items-center gap-2 rounded-lg border border-white/10 px-3 py-2 text-sm text-white/80 transition hover:bg-white/10"
+                              >
+                                <Download size={16} />
+                                Download image
+                              </button>
+
+                              {message.role === "assistant" && (
+                                <button
+                                  type="button"
+                                  onClick={() => editGeneratedImage(attachment)}
+                                  disabled={isSending}
+                                  className="inline-flex items-center gap-2 rounded-lg border border-violet-500/20 bg-violet-500/10 px-3 py-2 text-sm text-violet-300 transition hover:bg-violet-500/20 disabled:cursor-not-allowed disabled:opacity-40"
+                                >
+                                  <Pencil size={16} />
+                                  Edit image
+                                </button>
+                              )}
+                            </div>
                           </div>
                         ) : (
                           <video
@@ -878,9 +1032,22 @@ async function downloadImage(url: string, filename: string) {
                             className="max-h-64 max-w-full rounded-xl"
                           />
                         )}
-                        <p className="mt-1 text-[10px] text-zinc-500">
-                          {attachment.name}
-                        </p>
+                        <div className="mt-2 flex flex-wrap items-center gap-2 text-[10px] text-zinc-500">
+                          <span>
+                            {message.role === "assistant"
+                              ? message.mode === "image-to-image"
+                                ? "AI-edited image"
+                                : "AI-generated image"
+                              : attachment.name}
+                          </span>
+
+                          {message.role === "assistant" && message.model && (
+                            <>
+                              <span className="text-zinc-700">•</span>
+                              <span>{modelNames[message.model] ?? message.model}</span>
+                            </>
+                          )}
+                        </div>
                       </div>
                     ))}
                   </div>
@@ -931,7 +1098,15 @@ async function downloadImage(url: string, filename: string) {
                 value={prompt}
                 onChange={(e) => setPrompt(e.target.value)}
                 onKeyDown={handleKeyDown}
-                placeholder="Describe what you want to create..."
+                placeholder={
+                  creationMode === "image-to-image"
+                    ? attachments.some((attachment) =>
+                        attachment.type.startsWith("image/")
+                      )
+                      ? "Describe how you want to edit your image..."
+                      : "Upload an image and describe your desired changes..."
+                    : "Describe what you want to create..."
+                }
                 rows={2}
                 className="max-h-36 min-h-[65px] w-full resize-none bg-transparent px-5 pt-5 text-sm leading-6 text-white outline-none placeholder:text-zinc-600"
               />
@@ -954,37 +1129,71 @@ async function downloadImage(url: string, filename: string) {
                 <select
                   value={
                     creationMode === "image-to-image"
-                      ? "fal-ai/nano-banana-2/edit"
+                      ? selectedEditModel
                       : selectedModel
                   }
-                  onChange={(e) => setSelectedModel(e.target.value)}
-                  disabled={creationMode === "image-to-image"}
-                  className="max-w-[145px] shrink-0 rounded-lg border border-white/10 bg-[#252525] px-3 py-2 text-xs text-zinc-200 outline-none focus:border-violet-400/50"
+                  onChange={(e) => {
+                    if (creationMode === "image-to-image") {
+                      setSelectedEditModel(e.target.value);
+                    } else {
+                      setSelectedModel(e.target.value);
+                    }
+                  }}
+                  className="w-auto shrink-0 rounded-lg border border-white/10 bg-[#252525] px-3 py-2 text-xs text-zinc-200 outline-none focus:border-violet-400/50"
                 >
-                  <option value="fal-ai/nano-banana-2/edit">
-                    Nano Banana 2 Edit
-                  </option>
-                  <option value="fal-ai/nano-banana-2">Nano Banana 2</option>
-                  <option value="fal-ai/nano-banana">Nano Banana</option>
-                  <option value="fal-ai/flux/dev">Flux Dev</option>
-                  <option value="fal-ai/flux/schnell">Flux Schnell</option>
-                  <option value="openai/gpt-image-2">GPT Image 2</option>
+                  {creationMode === "image-to-image" ? (
+                    <>
+                      <option value="google/nano-banana-2.1/edit">
+                        Nano Banana 2.1 Edit
+                      </option>
+                      <option value="openai/gpt-image-2/edit">
+                        GPT Image 2 Edit
+                      </option>
+                    </>
+                  ) : (
+                    <>
+                      <option value="google/nano-banana-2.1">
+                        Nano Banana 2.1
+                      </option>
+                      <option value="fal-ai/flux/dev">
+                        Flux Dev
+                      </option>
+                      <option value="fal-ai/flux/schnell">
+                        Flux Schnell
+                      </option>
+                      <option value="openai/gpt-image-2">
+                        GPT Image 2
+                      </option>
+                    </>
+                  )}
                 </select>
 
                 <div className="h-6 w-px shrink-0 bg-white/10" />
 
                 {/* Aspect Ratio */}
                 <div className="flex shrink-0 items-center gap-1">
-                  {["1:1", "4:5", "16:9"].map((ratio) => (
+                  {[
+                    { ratio: "1:1", width: 12, height: 12, label: "Square" },
+                    { ratio: "4:5", width: 10, height: 13, label: "Portrait" },
+                    { ratio: "16:9", width: 15, height: 9, label: "Landscape" },
+                  ].map(({ ratio, width, height, label }) => (
                     <button
                       key={ratio}
+                      type="button"
                       onClick={() => setAspectRatio(ratio)}
-                      className={`rounded-lg px-2.5 py-2 text-xs transition ${
+                      title={`${label} (${ratio})`}
+                      aria-label={`${label} aspect ratio ${ratio}`}
+                      aria-pressed={aspectRatio === ratio}
+                      className={`flex items-center gap-1.5 rounded-lg px-2.5 py-2 text-xs transition ${
                         aspectRatio === ratio
                           ? "bg-violet-500/20 text-violet-300"
                           : "text-zinc-500 hover:bg-white/5 hover:text-zinc-300"
                       }`}
                     >
+                      <span
+                        className="shrink-0 rounded-[2px] border border-current"
+                        style={{ width, height }}
+                      />
                       {ratio}
                     </button>
                   ))}
@@ -1022,11 +1231,22 @@ async function downloadImage(url: string, filename: string) {
                   </span>
                   <button
                     onClick={sendMessage}
-                    disabled={!prompt.trim() && attachments.length === 0}
+                    disabled={
+                      isSending ||
+                      !prompt.trim() ||
+                      (creationMode === "image-to-image" &&
+                        !attachments.some((attachment) =>
+                          attachment.type.startsWith("image/")
+                        ))
+                    }
                     className="flex h-9 w-9 items-center justify-center rounded-xl bg-violet-500 text-white transition hover:bg-violet-400 disabled:cursor-not-allowed disabled:bg-white/[0.07] disabled:text-zinc-600"
-                    aria-label="Send message"
+                    aria-label={isSending ? "Processing request" : "Send message"}
                   >
-                    <ArrowUp size={19} />
+                    {isSending ? (
+                      <Loader2 size={19} className="animate-spin" />
+                    ) : (
+                      <ArrowUp size={19} />
+                    )}
                   </button>
                 </div>
               </div>

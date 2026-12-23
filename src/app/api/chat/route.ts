@@ -4,12 +4,12 @@ import { agent, fal } from "../../../../client";
 export const runtime = "nodejs";
 
 const allowedModels = [
-  "fal-ai/nano-banana-2",
-  "fal-ai/nano-banana-2/edit",
-  "fal-ai/nano-banana",
+  "google/nano-banana-2.1",
+  "google/nano-banana-2.1/edit",
   "fal-ai/flux/dev",
   "fal-ai/flux/schnell",
   "openai/gpt-image-2",
+  "openai/gpt-image-2/edit",
 ];
 
 const allowedRatios = ["1:1", "4:5", "16:9"];
@@ -25,7 +25,7 @@ export async function POST(request: NextRequest) {
     const body = await request.json();
 
     const prompt = body?.prompt;
-    const model = body?.model ?? "fal-ai/nano-banana-2";
+    const model = body?.model ?? "google/nano-banana-2.1";
     const aspectRatio = body?.aspectRatio ?? "1:1";
     const images = body?.images ?? [];
 
@@ -83,9 +83,8 @@ export async function POST(request: NextRequest) {
     }
 
     const isNanoBanana =
-      model === "fal-ai/nano-banana-2" ||
-      model === "fal-ai/nano-banana" ||
-      model === "fal-ai/nano-banana-2/edit";
+    model === "google/nano-banana-2.1" ||
+    model === "google/nano-banana-2.1/edit";
 
     type GenerationField = {
       value:
@@ -114,7 +113,9 @@ export async function POST(request: NextRequest) {
           },
         };
     
-    const isEditing = model === "fal-ai/nano-banana-2/edit";
+    const isEditing =
+      model === "google/nano-banana-2.1/edit" ||
+      model === "openai/gpt-image-2/edit";
 
     if (isEditing && images.length !== 1) {
       return NextResponse.json(
@@ -125,24 +126,38 @@ export async function POST(request: NextRequest) {
 
     
     if (isEditing) {
-      const editResponse = await fal.subscribe(
-        "fal-ai/nano-banana-2/edit",
-        {
-          input: {
-            prompt: prompt.trim(),
-            image_urls: [images[0]],
-            aspect_ratio: aspectRatio,
-            resolution: "1K",
-            num_images: 1,
-          },
-        }
-      );
+      const editResponse = await fal.subscribe(model, {
+        input: isNanoBanana
+          ? {
+              prompt: prompt.trim(),
+              image_urls: [images[0]],
+              aspect_ratio: aspectRatio,
+              resolution: "1K",
+              num_images: 1,
+            }
+          : {
+              prompt: prompt.trim(),
+              image_urls: [images[0]],
+              image_size: imageSizes[
+                aspectRatio as keyof typeof imageSizes
+              ],
+              quality: "medium",
+            },
+      });
 
-      const editedImages = editResponse.data.images;
+      const editData = editResponse.data as {
+        images: {
+          url: string;
+          content_type?: string | null;
+        }[];
+        description?: string;
+      };
+
+      const editedImages = editData.images;
 
       return NextResponse.json({
         status: "completed",
-        outputText: editResponse.data.description,
+        outputText: editData.description ?? "",
         artifacts: [
           {
             media_type: editedImages[0]?.content_type ?? "image/png",
@@ -158,33 +173,15 @@ export async function POST(request: NextRequest) {
     }
     
     const response = await agent.run({
-      input: isEditing
-        ? [
-            {
-              role: "user",
-              content: [
-                {
-                  type: "input_text",
-                  text: prompt.trim(),
-                },
-                {
-                  type: "input_image",
-                  image_url: images[0],
-                },
-              ],
-            },
-          ]
-        : prompt.trim(),
+      input: prompt.trim(),
       fal: {
         generation_settings_overrides: {
-          groups: isEditing
-            ? {}
-            : {
-                "text-to-image": {
-                  model,
-                  fields: generationField,
-                },
-              },
+          groups: {
+            "text-to-image": {
+              model,
+              fields: generationField,
+            },
+          },
         },
       },
     });
