@@ -22,6 +22,35 @@ The following features are implemented and available in the current version:
 - **Image Download:** Download generated images directly.
 - **Responsive Interface:** A clean interface designed to make the creative workflow straightforward.
 
+## Supported AI Models
+
+Creova supports six AI models for image generation and editing.
+
+### Text-to-Image Models
+
+| Model | Endpoint ID |
+|---|---|
+| Nano Banana 2.1 (Default) | `google/nano-banana-2.1` |
+| GPT Image 2 | `openai/gpt-image-2` |
+| Flux Dev | `fal-ai/flux/dev` |
+| Flux Schnell | `fal-ai/flux/schnell` |
+
+### AI Image Editing Models
+
+| Model | Endpoint ID |
+|---|---|
+| Nano Banana 2.1 Edit (Default) | `google/nano-banana-2.1/edit` |
+| GPT Image 2 Edit | `openai/gpt-image-2/edit` |
+
+### Model Selection
+
+- Dynamic model selection based on creation mode.
+- Independent model preferences for generation and editing.
+- Model-specific API parameters.
+- Support for 1:1, 4:5, and 16:9 aspect ratios.
+- Server-side validation of supported models.
+- All six models successfully tested locally.
+
 ## Version 2 — Planned
 
 The following features are outside the current scope and are planned for future iterations, in priority order:
